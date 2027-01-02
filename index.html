@@ -677,6 +677,12 @@
                 </button>
             </li>
             <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-validacao-btn" data-bs-toggle="pill" data-bs-target="#tab-validacao"
+                    type="button" role="tab">
+                    <i class="fas fa-balance-scale me-1"></i>Validação da Previsão
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
                 <button class="nav-link" id="tab-config-btn" data-bs-toggle="pill" data-bs-target="#tab-config"
                     type="button" role="tab">
                     <i class="fas fa-sd-card me-1"></i>Configuração de Aquisição
@@ -852,6 +858,7 @@
                 </div>
 
                 <!-- Resumo numérico da previsão -->
+                <div id="modeloCalibInfo" class="alert alert-light border small py-2 px-3 mb-3" style="display:none"></div>
                 <div class="row g-2 mb-3" id="prevResumoRow" style="display:none">
                     <div class="col-4">
                         <div class="card text-center p-2">
@@ -891,6 +898,92 @@
                         <h5 class="card-title mb-3"><i class="fas fa-exclamation-circle text-success me-2"></i>Análise
                             com Base na Previsão do Tempo (Próximos 5 Dias)</h5>
                         <div id="diagPrevisao" class="text-muted">Carregando previsão para os próximos 5 dias…</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== ABA 3B: VALIDAÇÃO DA PREVISÃO (HISTÓRICO CONTÍNUO PREVISTO vs REAL) ==================== -->
+            <div class="tab-pane fade" id="tab-validacao" role="tabpanel">
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                            <h5 class="card-title mb-0"><i class="fas fa-balance-scale text-success me-2"></i>Validação da Previsão (Histórico Previsto vs. Real)</h5>
+                            <span id="valProgressoBadge" class="badge bg-secondary">Carregando histórico…</span>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold mb-1" for="valPeriodoSel">Janela de Visualização</label>
+                                <select id="valPeriodoSel" class="form-select">
+                                    <option value="tudo" selected>Todo o histórico acumulado (Tudo)</option>
+                                    <option value="7d">Últimos 7 dias + próximos 5 dias</option>
+                                    <option value="15d">Últimos 15 dias + próximos 5 dias</option>
+                                    <option value="30d">Últimos 30 dias + próximos 5 dias</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 d-grid">
+                                <button id="btnAtualizarVal" class="btn btn-primary fw-semibold" onclick="sincronizarPrevisaoHistorico(false)">
+                                    <i class="fas fa-sync-alt me-1"></i>Atualizar &amp; Registrar Novos Pontos
+                                </button>
+                            </div>
+                            <div class="col-md-3 d-grid">
+                                <button id="btnResetVal" class="btn btn-outline-danger fw-semibold" onclick="resetarValidacao()" title="Apagar o histórico atual e reiniciar a validação do zero">
+                                    <i class="fas fa-redo-alt me-1"></i>Resetar Validação
+                                </button>
+                            </div>
+                        </div>
+                        <div class="small text-muted mt-2">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Cada novo horário previsto é <b>salvo automaticamente</b> no histórico (<code>historico_previsao</code>) sem sobrescrever previsões anteriores. Assim, tanto a curva <b>Prevista (tracejada)</b> quanto a <b>Real (contínua)</b> crescem continuamente ponto a ponto ao longo do tempo.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Métricas de acurácia por sensor -->
+                <div class="row g-2 mb-3" id="valMetricasRow"></div>
+
+                <!-- Gráfico Comparativo -->
+                <div class="card mb-3">
+                    <div class="card-body p-2 p-md-3">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2 px-1">
+                            <h6 class="fw-bold mb-0"><i class="fas fa-chart-line text-success me-1"></i>Evolução Contínua: Previsto (tracejado) vs. Real (sólido)</h6>
+                            <div class="d-flex gap-3 small">
+                                <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="valChk0" checked onchange="toggleSensorValidacao(0,this.checked)"><span class="text-primary fw-semibold">Água</span></label>
+                                <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="valChk1" checked onchange="toggleSensorValidacao(1,this.checked)"><span class="text-success fw-semibold">Estufa</span></label>
+                                <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="valChk2" checked onchange="toggleSensorValidacao(2,this.checked)"><span class="text-warning fw-semibold">Externa</span></label>
+                            </div>
+                        </div>
+                        <div style="height:380px"><canvas id="chVal"></canvas></div>
+                        <div class="small text-muted text-center mt-1">
+                            <b>Linha tracejada (┄┄)</b> = Histórico de previsões salvas · <b>Linha contínua (━━)</b> = Temperatura real registrada
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabela comparativa ponto a ponto -->
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="fw-bold mb-2"><i class="fas fa-table text-success me-1"></i>Histórico Ponto a Ponto (Previsto × Real)</h6>
+                        <div class="table-responsive" style="max-height:360px;overflow-y:auto">
+                            <table class="table table-sm table-hover align-middle mb-0 text-center small">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Data / Hora</th>
+                                        <th class="text-primary">Água Prev.</th>
+                                        <th class="text-primary">Água Real</th>
+                                        <th class="text-primary">Erro Água</th>
+                                        <th class="text-success">Estufa Prev.</th>
+                                        <th class="text-success">Estufa Real</th>
+                                        <th class="text-success">Erro Estufa</th>
+                                        <th class="text-warning">Ext. Prev.</th>
+                                        <th class="text-warning">Ext. Real</th>
+                                        <th class="text-warning">Erro Ext.</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="valTabelaBody">
+                                    <tr><td colspan="10" class="text-muted py-3">Aguardando pontos de previsão…</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1081,7 +1174,8 @@
         let cache = { t: 0, raw: null };
         let lastSensors = null, ultimo = null, AG = null, V = {};
         let lastExecAnalysis = null, lastAmbiencia = null, lastForecast = null;
-        let ch = null, chPrev = null;
+        let ch = null, chPrev = null, chVal = null;
+        let histPrev = {}, autoSyncPrevDone = false;
 
         function notify(m, t = 'info') {
             const d = document.createElement('div');
@@ -1141,6 +1235,11 @@
                 executarPrevisao5Dias();
             }
         });
+        $('tab-validacao-btn').addEventListener('shown.bs.tab', () => {
+            renderValidacao();
+            if (!autoSyncPrevDone) sincronizarPrevisaoHistorico(true);
+        });
+        $('valPeriodoSel').addEventListener('change', () => renderValidacao());
 
         const M = (id, t, b) => `<div class="modal fade" id="${id}" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content"><div class="modal-header bg-primary text-white"><h5 class="modal-title">${t}</h5><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body">${b}</div></div></div></div>`;
         const F = (id, l, a) => `<div class="mb-2"><label class="form-label">${l}</label><input id="${id}" class="form-control" ${a}></div>`;
@@ -1220,6 +1319,260 @@
             });
         } catch (e) { console.error('Chart Previsão falhou', e); }
 
+        try {
+            const valDatasets = [];
+            S.forEach(([, n, , , c]) => {
+                const curto = n.replace('Temperatura ', '').replace('da ', '');
+                valDatasets.push({
+                    label: `${curto} (Previsto)`, data: [], borderColor: c, backgroundColor: c + '18',
+                    fill: false, borderDash: [6, 4], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .2, spanGaps: true
+                });
+                valDatasets.push({
+                    label: `${curto} (Real)`, data: [], borderColor: c, backgroundColor: c + '33',
+                    fill: false, borderWidth: 2.5, pointRadius: 2.5, pointHoverRadius: 5, tension: .2, spanGaps: false
+                });
+            });
+            chVal = new Chart($('chVal'), {
+                type: 'line',
+                data: { labels: [], datasets: valDatasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { title: { display: true, text: 'Temperatura (°C)' } },
+                        x: { ticks: { maxTicksLimit: 10 } }
+                    }
+                }
+            });
+        } catch (e) { console.error('Chart Validação falhou', e); }
+
+        // ===== Validação da Previsão (Histórico Contínuo: Previsto vs. Real) =====
+        function parseForecastTs(dtTxt) {
+            const [dPart, hPart] = String(dtTxt || '').split(' ');
+            if (!dPart || !hPart) return NaN;
+            const [y, m, d] = dPart.split('-').map(Number);
+            const [h, i, s] = hPart.split(':').map(Number);
+            return new Date(y, m - 1, d, h || 0, i || 0, s || 0).getTime();
+        }
+
+        function forecastKeyFromDt(dtTxt) {
+            return String(dtTxt || '').trim().replace(' ', '_').replace(/:/g, '-');
+        }
+
+        function carregarHistPrevLocal() {
+            try {
+                const raw = localStorage.getItem('englife_hist_previsao');
+                if (raw) histPrev = JSON.parse(raw) || {};
+            } catch (e) { histPrev = {}; }
+        }
+
+        function salvarHistPrevLocal() {
+            try { localStorage.setItem('englife_hist_previsao', JSON.stringify(histPrev)); } catch (e) {}
+        }
+
+        async function registrarPontosPrevisao(previsoes, cidade) {
+            if (!previsoes || !previsoes.length) return 0;
+            const novos = {};
+            let qtdNovos = 0;
+            for (const p of previsoes) {
+                const key = forecastKeyFromDt(p.dtTxt);
+                if (!key || histPrev[key]) continue; // Mantém intacto o que já foi previsto antes!
+                const item = {
+                    dtTxt: p.dtTxt,
+                    label: p.label,
+                    ts: Number.isFinite(p.ts) ? p.ts : parseForecastTs(p.dtTxt),
+                    prevAgua: p.prevAgua,
+                    prevInt: p.prevInt,
+                    tempExt: p.tempExt,
+                    rawApiExt: Number.isFinite(p.rawApiExt) ? p.rawApiExt : p.tempExt,
+                    cidade: cidade || 'Jaguariúna'
+                };
+                histPrev[key] = item;
+                novos[key] = item;
+                qtdNovos++;
+            }
+            if (qtdNovos > 0) {
+                salvarHistPrevLocal();
+                if (fbReady && db) {
+                    try { await R('historico_previsao').update(novos); }
+                    catch (e) { console.warn('Falha ao salvar historico_previsao no Firebase, mantido localmente:', e); }
+                }
+            }
+            return qtdNovos;
+        }
+
+        async function sincronizarPrevisaoHistorico(silencioso = false) {
+            autoSyncPrevDone = true;
+            const btn = $('btnAtualizarVal');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Atualizando…';
+            }
+            try {
+                await executarPrevisao5Dias();
+                const novos = lastForecast && lastForecast.previsoes
+                    ? await registrarPontosPrevisao(lastForecast.previsoes, lastForecast.cidade)
+                    : 0;
+                renderValidacao();
+                if (!silencioso) {
+                    notify(novos > 0 ? `${novos} novo(s) ponto(s) previsto(s) adicionado(s) ao histórico!` : 'Histórico já está atualizado com todos os pontos previstos.', 'success');
+                }
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-sync-alt me-1"></i>Atualizar &amp; Registrar Novos Pontos';
+                }
+            }
+        }
+
+        async function resetarValidacao() {
+            const total = Object.keys(histPrev).length;
+            const msg = total
+                ? `Resetar a validação? Isso apagará os ${total} pontos do histórico de previsões e reiniciará do zero a partir de agora.`
+                : 'Resetar a validação e reiniciar do zero com a previsão atual?';
+            if (!confirm(msg)) return;
+            const btn = $('btnResetVal');
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Resetando…'; }
+            try {
+                histPrev = {};
+                try { localStorage.removeItem('englife_hist_previsao'); } catch (e) {}
+                if (fbReady && db) {
+                    try { await R('historico_previsao').remove(); } catch (e) { console.warn(e); }
+                }
+                renderValidacao();
+                await sincronizarPrevisaoHistorico(true);
+                notify('Validação resetada e reiniciada com a previsão atual!', 'success');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-redo-alt me-1"></i>Resetar Validação'; }
+            }
+        }
+
+        function toggleSensorValidacao(idx, visivel) {
+            if (!chVal) return;
+            chVal.setDatasetVisibility(idx * 2, visivel);
+            chVal.setDatasetVisibility(idx * 2 + 1, visivel);
+            chVal.update();
+        }
+
+        function buscarLeituraRealMaisProxima(todosOrdenados, alvoTs, tolMs = 5400000) {
+            if (!todosOrdenados.length || !Number.isFinite(alvoTs)) return null;
+            let lo = 0, hi = todosOrdenados.length - 1;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (todosOrdenados[mid].t.getTime() < alvoTs) lo = mid + 1;
+                else hi = mid;
+            }
+            let best = null, bestDiff = tolMs + 1;
+            for (const idx of [lo - 1, lo, lo + 1]) {
+                if (idx < 0 || idx >= todosOrdenados.length) continue;
+                const diff = Math.abs(todosOrdenados[idx].t.getTime() - alvoTs);
+                if (diff <= tolMs && diff < bestDiff) { bestDiff = diff; best = todosOrdenados[idx]; }
+            }
+            return best;
+        }
+
+        function renderValidacao() {
+            const badge = $('valProgressoBadge'), metRow = $('valMetricasRow'), tbody = $('valTabelaBody');
+            const keys = Object.keys(histPrev).sort();
+            if (!keys.length) {
+                if (badge) { badge.className = 'badge bg-secondary'; badge.textContent = '0 pontos registrados'; }
+                if (metRow) metRow.innerHTML = '<div class="col-12"><div class="alert alert-info mb-0"><i class="fas fa-sync-alt me-2"></i>Clique em <b>Atualizar &amp; Registrar Novos Pontos</b> para iniciar o histórico contínuo de previsão vs. real.</div></div>';
+                if (tbody) tbody.innerHTML = '<tr><td colspan="10" class="text-muted py-3">Nenhum ponto de previsão registrado ainda.</td></tr>';
+                if (chVal) { chVal.data.labels = []; chVal.data.datasets.forEach(d => d.data = []); chVal.update(); }
+                return;
+            }
+
+            const janela = $('valPeriodoSel') ? $('valPeriodoSel').value : 'tudo';
+            const corteMap = { '7d': 7 * 864e5, '15d': 15 * 864e5, '30d': 30 * 864e5 };
+            const corteMs = corteMap[janela] ? (Date.now() - corteMap[janela]) : -Infinity;
+
+            const pts = keys.map(k => {
+                const p = histPrev[k];
+                const ts = Number.isFinite(p.ts) ? p.ts : parseForecastTs(p.dtTxt);
+                return { ...p, ts };
+            }).filter(p => Number.isFinite(p.ts) && p.ts >= corteMs).sort((a, b) => a.ts - b.ts);
+
+            const todosReais = cache.raw ? getTodosRegistrosFirebase(cache.raw) : (H.length ? H : []);
+            const labels = [], pAgua = [], rAgua = [], pInt = [], rInt = [], pExt = [], rExt = [];
+            const errs = { agua: [], estufa: [], externa: [] };
+            let validados = 0;
+
+            const fmtVal = v => Number.isFinite(v) ? v.toFixed(2) + '°C' : '<span class="text-muted fst-italic">Aguardando…</span>';
+            const fmtErr = (pv, rv) => {
+                if (!Number.isFinite(pv) || !Number.isFinite(rv)) return '<span class="text-muted">—</span>';
+                const e = pv - rv, ae = Math.abs(e);
+                const cls = ae <= 1 ? 'text-success' : ae <= 2.5 ? 'text-warning' : 'text-danger';
+                return `<span class="${cls} fw-semibold">${e > 0 ? '+' : ''}${e.toFixed(2)}°C</span>`;
+            };
+
+            const tableRows = [];
+            for (const pt of pts) {
+                const real = buscarLeituraRealMaisProxima(todosReais, pt.ts);
+                const ra = real && Number.isFinite(real.agua) ? real.agua : null;
+                const ri = real && Number.isFinite(real.estufa) ? real.estufa : null;
+                const re = real && Number.isFinite(real.externa) ? real.externa : null;
+                if (ra !== null || ri !== null || re !== null) validados++;
+                if (ra !== null && Number.isFinite(pt.prevAgua)) errs.agua.push(pt.prevAgua - ra);
+                if (ri !== null && Number.isFinite(pt.prevInt)) errs.estufa.push(pt.prevInt - ri);
+                if (re !== null && Number.isFinite(pt.tempExt)) errs.externa.push(pt.tempExt - re);
+
+                labels.push(pt.label);
+                pAgua.push(pt.prevAgua); rAgua.push(ra);
+                pInt.push(pt.prevInt); rInt.push(ri);
+                pExt.push(pt.tempExt); rExt.push(re);
+
+                tableRows.push(`<tr>
+                    <td class="fw-semibold">${pt.label}</td>
+                    <td>${Number(pt.prevAgua).toFixed(2)}°C</td><td>${fmtVal(ra)}</td><td>${fmtErr(pt.prevAgua, ra)}</td>
+                    <td>${Number(pt.prevInt).toFixed(2)}°C</td><td>${fmtVal(ri)}</td><td>${fmtErr(pt.prevInt, ri)}</td>
+                    <td>${Number(pt.tempExt).toFixed(2)}°C</td><td>${fmtVal(re)}</td><td>${fmtErr(pt.tempExt, re)}</td>
+                </tr>`);
+            }
+
+            if (badge) {
+                badge.className = 'badge ' + (validados ? 'bg-success' : 'bg-info text-dark');
+                badge.textContent = `${validados} validados de ${pts.length} pontos no histórico`;
+            }
+
+            const calcMet = arr => {
+                if (!arr.length) return null;
+                const abs = arr.map(Math.abs);
+                const mae = abs.reduce((a, b) => a + b, 0) / arr.length;
+                const rmse = Math.sqrt(arr.reduce((a, b) => a + b * b, 0) / arr.length);
+                const bias = arr.reduce((a, b) => a + b, 0) / arr.length;
+                const maxE = Math.max(...abs);
+                return { n: arr.length, mae, rmse, bias, maxE };
+            };
+
+            if (metRow) {
+                metRow.innerHTML = S.map(([sid, nome, cor]) => {
+                    const m = calcMet(errs[sid]);
+                    return `<div class="col-md-4"><div class="card h-100"><div class="card-body p-3">
+                        <div class="fw-bold text-${cor} mb-1"><i class="fas fa-thermometer-half me-1"></i>${nome}</div>
+                        ${m ? `<div class="small">
+                            <div>Erro Médio (MAE): <b>${m.mae.toFixed(2)} °C</b></div>
+                            <div>RMSE: <b>${m.rmse.toFixed(2)} °C</b> · Máx: <b>${m.maxE.toFixed(2)} °C</b></div>
+                            <div>Viés (Prev − Real): <b>${m.bias >= 0 ? '+' : ''}${m.bias.toFixed(2)} °C</b> <span class="text-muted">(${m.n} pts)</span></div>
+                        </div>` : '<div class="small text-muted">Aguardando leituras reais neste intervalo…</div>'}
+                    </div></div></div>`;
+                }).join('');
+            }
+
+            if (tbody) tbody.innerHTML = tableRows.reverse().join('');
+
+            if (chVal) {
+                chVal.data.labels = labels;
+                chVal.data.datasets[0].data = pAgua;
+                chVal.data.datasets[1].data = rAgua;
+                chVal.data.datasets[2].data = pInt;
+                chVal.data.datasets[3].data = rInt;
+                chVal.data.datasets[4].data = pExt;
+                chVal.data.datasets[5].data = rExt;
+                chVal.update();
+            }
+        }
+        carregarHistPrevLocal();
+
         function desenhar() {
             if (!ch) return;
             const st = Math.max(1, Math.ceil(H.length / 700)), B = [];
@@ -1292,6 +1645,9 @@
                 executarPrevisao5Dias();
             } else {
                 lastForecast = null;
+            }
+            if ($('tab-validacao') && $('tab-validacao').classList.contains('active')) {
+                renderValidacao();
             }
         }
 
@@ -1744,6 +2100,137 @@
             }
         }
 
+        // ===== Modelo Adaptativo & Auto-calibração por Erro (Microclima + Ciclo Solar + Inércia Térmica ARX) =====
+        function resolverSistemaLinear(A, b) {
+            const n = b.length;
+            const M = A.map((row, i) => [...row, b[i]]);
+            for (let col = 0; col < n; col++) {
+                let piv = col;
+                for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+                if (Math.abs(M[piv][col]) < 1e-10) return null;
+                if (piv !== col) [M[col], M[piv]] = [M[piv], M[col]];
+                const div = M[col][col];
+                for (let c = col; c <= n; c++) M[col][c] /= div;
+                for (let r = 0; r < n; r++) {
+                    if (r === col) continue;
+                    const f = M[r][col];
+                    for (let c = col; c <= n; c++) M[r][c] -= f * M[col][c];
+                }
+            }
+            return M.map(r => r[n]);
+        }
+
+        function ajustarRidgeOLS(X, y, lambda = 1.0) {
+            const n = X.length;
+            if (!n) return null;
+            const p = X[0].length;
+            if (n < p + 4) return null;
+            const XtX = Array.from({ length: p }, () => new Array(p).fill(0));
+            const Xty = new Array(p).fill(0);
+            for (let i = 0; i < n; i++) {
+                const xi = X[i], yi = y[i];
+                for (let j = 0; j < p; j++) {
+                    Xty[j] += xi[j] * yi;
+                    for (let k = j; k < p; k++) XtX[j][k] += xi[j] * xi[k];
+                }
+            }
+            for (let j = 0; j < p; j++) {
+                for (let k = 0; k < j; k++) XtX[j][k] = XtX[k][j];
+                if (j > 0) XtX[j][j] += lambda; // regulariza coeficientes, não o intercepto
+            }
+            return resolverSistemaLinear(XtX, Xty);
+        }
+
+        function calibrarViesPorErro(todosDados) {
+            const keys = Object.keys(histPrev).sort();
+            const corte30d = Date.now() - 30 * 864e5;
+            const errsExt = [], errsAgua = [], errsInt = [];
+            const errsExtSlot = {};
+            for (const k of keys) {
+                const pt = histPrev[k];
+                const ts = Number.isFinite(pt.ts) ? pt.ts : parseForecastTs(pt.dtTxt);
+                if (!Number.isFinite(ts) || ts < corte30d) continue;
+                const real = buscarLeituraRealMaisProxima(todosDados, ts);
+                if (!real) continue;
+                const apiExt = Number.isFinite(pt.rawApiExt) ? pt.rawApiExt : pt.tempExt;
+                if (Number.isFinite(apiExt) && Number.isFinite(real.externa)) {
+                    const e = apiExt - real.externa;
+                    errsExt.push(e);
+                    const slot = Math.floor(new Date(ts).getHours() / 3) * 3;
+                    if (!errsExtSlot[slot]) errsExtSlot[slot] = [];
+                    errsExtSlot[slot].push(e);
+                }
+                if (Number.isFinite(pt.prevAgua) && Number.isFinite(real.agua)) errsAgua.push(pt.prevAgua - real.agua);
+                if (Number.isFinite(pt.prevInt) && Number.isFinite(real.estufa)) errsInt.push(pt.prevInt - real.estufa);
+            }
+            const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+            const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+
+            const nExt = errsExt.length;
+            const biasExtGlobal = nExt >= 4 ? clamp(mean(errsExt) * (nExt / (nExt + 2)), 6) : 0;
+            const biasExtPorSlot = {};
+            for (const [slot, arr] of Object.entries(errsExtSlot)) {
+                if (arr.length >= 2) {
+                    const w = arr.length / (arr.length + 3);
+                    biasExtPorSlot[slot] = clamp(w * mean(arr) + (1 - w) * biasExtGlobal, 6);
+                }
+            }
+            const nAgua = errsAgua.length;
+            const biasAgua = nAgua >= 6 ? clamp(mean(errsAgua) * 0.6 * (nAgua / (nAgua + 4)), 3) : 0;
+            const nInt = errsInt.length;
+            const biasInt = nInt >= 6 ? clamp(mean(errsInt) * 0.6 * (nInt / (nInt + 4)), 4) : 0;
+
+            return { nExt, nAgua, nInt, biasExtGlobal, biasExtPorSlot, biasAgua, biasInt };
+        }
+
+        function treinarModeloAdaptativo(todosDados) {
+            const corte30d = Date.now() - 30 * 864e5;
+            const recentes = todosDados.filter(d => d.t.getTime() >= corte30d);
+            const base = recentes.length >= 48 ? recentes : todosDados;
+
+            // 1. Estufa = w0 + w1*TempExt + w2*sin(2pi*h/24) + w3*cos(2pi*h/24)
+            const Xest = [], yEst = [];
+            for (const r of base) {
+                if (!Number.isFinite(r.externa) || !Number.isFinite(r.estufa)) continue;
+                const h = r.t.getHours() + r.t.getMinutes() / 60;
+                const ang = (2 * Math.PI * h) / 24;
+                Xest.push([1, r.externa, Math.sin(ang), Math.cos(ang)]);
+                yEst.push(r.estufa);
+            }
+            const wEstufa = Xest.length >= 24 ? ajustarRidgeOLS(Xest, yEst, 1.5) : null;
+
+            // 2. Água (ARX 3h) = a0 + a1*Agua(t-3h) + a2*Estufa(t) + a3*Ext(t)
+            const Xag = [], yAg = [];
+            const step = Math.max(1, Math.floor(base.length / 800));
+            for (let i = 0; i < base.length; i += step) {
+                const r = base[i];
+                if (!Number.isFinite(r.agua) || !Number.isFinite(r.estufa) || !Number.isFinite(r.externa)) continue;
+                const prev = buscarLeituraRealMaisProxima(base, r.t.getTime() - 3 * 3600000, 3600000);
+                if (!prev || !Number.isFinite(prev.agua)) continue;
+                Xag.push([1, prev.agua, r.estufa, r.externa]);
+                yAg.push(r.agua);
+            }
+            let wAgua = Xag.length >= 20 ? ajustarRidgeOLS(Xag, yAg, 2.0) : null;
+            if (wAgua && (wAgua[1] < 0.3 || wAgua[1] > 0.985 || Math.abs(wAgua[2]) + Math.abs(wAgua[3]) > 0.85)) {
+                wAgua = null; // fallback seguro caso os coeficientes fiquem fora da faixa física
+            }
+
+            // Estado inicial mais recente da água (para continuidade suave a partir de agora)
+            let aguaInicial = NaN;
+            if (lastSensors && !isSensorFault(lastSensors.temperatura_3)) {
+                const liveA = parseRaw(lastSensors.temperatura_3);
+                if (Number.isFinite(liveA) && liveA > 5 && liveA < 50) aguaInicial = liveA;
+            }
+            if (!Number.isFinite(aguaInicial)) {
+                for (let i = todosDados.length - 1; i >= 0; i--) {
+                    if (Number.isFinite(todosDados[i].agua)) { aguaInicial = todosDados[i].agua; break; }
+                }
+            }
+
+            const vies = calibrarViesPorErro(todosDados);
+            return { wEstufa, wAgua, aguaInicial, vies, nBase: base.length, usouJanela30d: recentes.length >= 48 };
+        }
+
         async function executarPrevisao5Dias() {
             const cidade = $('cidadeSelect').value || 'Jaguariúna';
             try { localStorage.setItem('englife_owm_city', cidade); } catch (e) { }
@@ -1753,7 +2240,7 @@
             btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Consultando…';
 
             try {
-                // Usa sempre TODOS os dados do banco (Tudo), independente do filtro de período (24h/Semana/Mês)
+                // Usa sempre TODOS os dados do banco (Tudo), com janela deslizante de 30 dias para auto-calibração sazonal
                 let todosDados = [];
                 if (cache.raw) {
                     todosDados = getTodosRegistrosFirebase(cache.raw);
@@ -1779,6 +2266,9 @@
                     }
                 }
 
+                const modelo = treinarModeloAdaptativo(todosDados);
+                let aguaEstado = Number.isFinite(modelo.aguaInicial) ? modelo.aguaInicial : tempAguaBase;
+
                 const url = `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(cidade + ',BR')}&appid=${encodeURIComponent(OWM_API_KEY)}&lang=pt_br`;
                 const resp = await fetch(url);
                 if (!resp.ok) {
@@ -1792,24 +2282,67 @@
                 $('apiStatusBadge').innerHTML = `<i class="fas fa-check-circle me-1"></i>Previsão ativa · ${dadosApi.city?.name || cidade}`;
 
                 const previsoes = dadosApi.list.map(item => {
-                    const tempExt = item.main.temp - 273.15;
-                    const dtTxt = item.dt_txt; // "YYYY-MM-DD HH:MM:SS"
-                    const deltaExt = tempExt - tempExtBase;
-                    const deltaAgua = Math.max(-6, Math.min(6, deltaExt * coefAgua));
-                    const deltaInt = Math.max(-15, Math.min(15, deltaExt * coefInt));
-                    const prevAgua = tempAguaBase + deltaAgua;
-                    const prevInt = tempIntBase + deltaInt;
-                    const [dPart, hPart] = dtTxt.split(' ');
-                    const [yy, mm, dd] = dPart.split('-');
+                    const rawApiExt = item.main.temp - 273.15;
+                    // Converte timestamp UTC da OpenWeatherMap para o fuso horário local (Brasília)
+                    const dtLocal = Number.isFinite(item.dt) ? new Date(item.dt * 1000) : new Date(item.dt_txt.replace(' ', 'T') + 'Z');
+                    const yy = dtLocal.getFullYear(), mm = p2(dtLocal.getMonth() + 1), dd = p2(dtLocal.getDate());
+                    const hh = p2(dtLocal.getHours()), mi = p2(dtLocal.getMinutes()), ss = p2(dtLocal.getSeconds());
+                    const dtTxt = `${yy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
+
+                    // Nível 1: Correção de viés do microclima por horário do dia
+                    const slot = Math.floor(dtLocal.getHours() / 3) * 3;
+                    const biasSlot = Number.isFinite(modelo.vies.biasExtPorSlot[slot]) ? modelo.vies.biasExtPorSlot[slot] : modelo.vies.biasExtGlobal;
+                    const tempExt = rawApiExt - biasSlot;
+
+                    // Nível 2: Estufa com Ciclo Solar (harmônicos de 24h) + correção residual
+                    let prevInt;
+                    if (modelo.wEstufa) {
+                        const ang = (2 * Math.PI * (dtLocal.getHours() + dtLocal.getMinutes() / 60)) / 24;
+                        prevInt = modelo.wEstufa[0] + modelo.wEstufa[1] * tempExt + modelo.wEstufa[2] * Math.sin(ang) + modelo.wEstufa[3] * Math.cos(ang);
+                    } else {
+                        const deltaInt = Math.max(-15, Math.min(15, (tempExt - tempExtBase) * coefInt));
+                        prevInt = tempIntBase + deltaInt;
+                    }
+                    prevInt = Math.max(-5, Math.min(65, prevInt - modelo.vies.biasInt));
+
+                    // Nível 2/3: Água com Inércia Térmica (ARX 3h) partindo da temperatura atual real
+                    let prevAgua;
+                    if (modelo.wAgua) {
+                        prevAgua = modelo.wAgua[0] + modelo.wAgua[1] * aguaEstado + modelo.wAgua[2] * prevInt + modelo.wAgua[3] * tempExt;
+                        prevAgua = prevAgua - modelo.vies.biasAgua * 0.25;
+                        prevAgua = Math.max(5, Math.min(50, prevAgua));
+                        aguaEstado = prevAgua;
+                    } else {
+                        const deltaAgua = Math.max(-6, Math.min(6, (tempExt - tempExtBase) * coefAgua));
+                        prevAgua = Math.max(5, Math.min(50, tempAguaBase + deltaAgua - modelo.vies.biasAgua));
+                    }
+
                     return {
                         dtTxt,
+                        ts: dtLocal.getTime(),
                         diaBR: `${dd}/${mm}/${yy}`,
-                        label: `${dd}/${mm} ${hPart.slice(0, 5)}`,
+                        label: `${dd}/${mm} ${hh}:${mi}`,
+                        rawApiExt: +rawApiExt.toFixed(2),
                         tempExt: +tempExt.toFixed(2),
                         prevAgua: +prevAgua.toFixed(2),
                         prevInt: +prevInt.toFixed(2)
                     };
                 });
+
+                // Exibe status da auto-calibração na interface
+                const infoEl = $('modeloCalibInfo');
+                if (infoEl) {
+                    const partes = [];
+                    if (modelo.wEstufa) partes.push('Estufa: <b>Ciclo Solar + Externa</b>');
+                    if (modelo.wAgua) partes.push('Água: <b>Inércia Térmica (ARX 3h)</b>');
+                    if (!partes.length) partes.push('Modelo base por regressão linear');
+                    const v = modelo.vies;
+                    const viesTxt = v.nExt >= 4
+                        ? `<span class="text-success fw-semibold"><i class="fas fa-check-circle me-1"></i>Auto-correção por erro ativa</span> (${v.nExt} pts validados · ajuste microclima: ${(-v.biasExtGlobal) >= 0 ? '+' : ''}${(-v.biasExtGlobal).toFixed(2)} °C${v.nAgua >= 6 ? ` · ajuste água: ${(-v.biasAgua) >= 0 ? '+' : ''}${(-v.biasAgua).toFixed(2)} °C` : ''})`
+                        : `<span class="text-muted"><i class="fas fa-hourglass-half me-1"></i>Auto-correção por erro aguardando validação (${v.nExt}/4 pontos validados)</span>`;
+                    infoEl.innerHTML = `<i class="fas fa-brain text-success me-1"></i><b>Modelo Adaptativo</b> (${modelo.usouJanela30d ? 'janela móvel 30 dias' : 'histórico completo'} · ${modelo.nBase} leituras): ${partes.join(' · ')}<br>${viesTxt}`;
+                    infoEl.style.display = 'block';
+                }
 
                 // Atualiza gráfico de previsão (mesma ordem e cores do gráfico principal: Água, Estufa, Externa)
                 if (chPrev) {
@@ -1841,6 +2374,8 @@
                 lastForecast = { cidadeSelecionada: cidade, cidade: dadosApi.city?.name || cidade, previsoes, problemas: problemasPrev };
 
                 $('diagPrevisao').innerHTML = renderProblemasHtml(problemasPrev);
+                await registrarPontosPrevisao(previsoes, lastForecast.cidade);
+                if ($('tab-validacao') && $('tab-validacao').classList.contains('active')) renderValidacao();
             } catch (err) {
                 console.error(err);
                 $('apiStatusBadge').className = 'badge bg-danger';
@@ -2481,6 +3016,12 @@
             R('agendamento').on('value', s => { AG = s.val(); ops(); });
             R('ventilador/estado').on('value', s => { V.estado = s.val(); ops(); });
             R('ventilador/manual').on('value', s => { V.manual = s.val(); ops(); banner(); });
+            R('historico_previsao').on('value', s => {
+                const remote = s.val();
+                histPrev = (remote && typeof remote === 'object') ? remote : {};
+                salvarHistPrevLocal();
+                renderValidacao();
+            });
             R('.info/connected').on('value', s => {
                 if (sourceMode === 'file') return;
                 const ok = s.val() === true;
@@ -2488,7 +3029,7 @@
                 $('connText').textContent = ok ? 'Conectado em tempo real ' : 'Reconectando…';
             });
 
-            carregar();
+            carregar().then(() => { if (!autoSyncPrevDone) sincronizarPrevisaoHistorico(true); });
             setInterval(() => { if (sourceMode === 'firebase') { cache.t = 0; carregar(); } }, 3e5);
         }
 
